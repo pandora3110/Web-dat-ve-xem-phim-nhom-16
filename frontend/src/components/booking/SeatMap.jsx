@@ -69,6 +69,7 @@ export default function SeatMap({ showtimeId }) {
   const [seats, setSeats] = useState([]);
   const [selectedSeats, setSelectedSeats] = useState([]);
   const [showtime, setShowtime] = useState(null);
+  const [seatLoadError, setSeatLoadError] = useState(false);
   const [notification, setNotification] = useState(null); // { type: "success"|"error"|"warn", msg }
 
   const notify = (type, msg) => {
@@ -78,6 +79,11 @@ export default function SeatMap({ showtimeId }) {
 
   useEffect(() => {
     if (!showtimeId) return;
+    let active = true;
+    setSeats([]);
+    setSelectedSeats([]);
+    setShowtime(null);
+    setSeatLoadError(false);
     if (!socket.connected) {
       const token = localStorage.getItem("token");
       socket.auth = { token };
@@ -85,17 +91,22 @@ export default function SeatMap({ showtimeId }) {
     }
 
     fetch(`${import.meta.env.VITE_API_URL}/showtimes/${showtimeId}`)
-      .then(r => r.json()).then(setShowtime).catch(() => {});
+      .then(r => { if (!r.ok) throw new Error("Không tải được suất chiếu"); return r.json(); })
+      .then(data => { if (active) setShowtime(data); }).catch(() => {});
 
-    fetch(`${import.meta.env.VITE_API_URL}/bookings/showtimes/${showtimeId}/seats`)
-      .then(r => r.json())
+    const joinShowtime = () => socket.emit("join_showtime", Number(showtimeId));
+    socket.on("connect", joinShowtime);
+    if (socket.connected) joinShowtime();
+
+    fetch(`${import.meta.env.VITE_API_URL}/showtimes/${showtimeId}/seats`)
+      .then(r => { if (!r.ok) throw new Error("Không tải được ghế"); return r.json(); })
       .then(data => {
+        if (!Array.isArray(data)) throw new Error("Dữ liệu ghế không hợp lệ");
+        if (!active) return;
         setSeats(data.map(s => ({ id: s.seatNumber, status: s.status })));
-        socket.emit("join_showtime", Number(showtimeId));
       })
       .catch(() => {
-        setSeats(Array.from({ length: 20 }).map((_, i) => ({ id: "A" + (i + 1), status: "available" })));
-        socket.emit("join_showtime", Number(showtimeId));
+        if (active) setSeatLoadError(true);
       });
 
     const onSeatLocked = data => {
@@ -139,6 +150,8 @@ export default function SeatMap({ showtimeId }) {
     socket.on("seat_error", onSeatError);
 
     return () => {
+      active = false;
+      socket.off("connect", joinShowtime);
       socket.off("seat_locked", onSeatLocked);
       socket.off("seat_unlocked", onSeatUnlocked);
       socket.off("seat_booked", onSeatBooked);
@@ -288,6 +301,7 @@ export default function SeatMap({ showtimeId }) {
 
         {/* ── Seat Grid ── */}
         <div style={{ marginBottom: 28 }}>
+          {seatLoadError && <p role="alert">Không tải được sơ đồ ghế. Vui lòng tải lại trang.</p>}
           {rows.length > 0 ? (
             rows.map(([row, rowSeats]) => (
               <div key={row} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>

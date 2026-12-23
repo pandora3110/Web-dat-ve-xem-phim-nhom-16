@@ -123,6 +123,28 @@ async getSeats(showtimeId: number) {
     }));
 }
 
+  // Kiểm tra ghế thuộc phòng và chưa được đặt trước khi giữ trên Redis.
+  async getSeatSelectionError(showtimeId: number, seatNumber: string): Promise<string | null> {
+    if (!Number.isSafeInteger(showtimeId) || typeof seatNumber !== 'string') {
+      return 'Suất chiếu hoặc ghế không hợp lệ';
+    }
+    const showtime = await this.prisma.showtime.findUnique({
+      where: { id: BigInt(showtimeId) },
+      select: { roomId: true },
+    });
+    if (!showtime) return 'Suất chiếu không tồn tại';
+    const seat = await this.prisma.seat.findUnique({
+      where: { roomId_seatNumber: { roomId: showtime.roomId, seatNumber } },
+      select: { id: true },
+    });
+    if (!seat) return 'Ghế không tồn tại trong phòng';
+    const booked = await this.prisma.bookingSeat.findFirst({
+      where: { seatId: seat.id, booking: { showtimeId: BigInt(showtimeId), status: 'CONFIRMED' } },
+      select: { id: true },
+    });
+    return booked ? 'Ghế đã được đặt' : null;
+  }
+
   // Xác nhận đặt vé
   async confirmBooking(userId: number, showtimeId: number, seatLabels: string[]) {
     // 1. Kiểm tra Redis

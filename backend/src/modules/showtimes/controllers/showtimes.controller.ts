@@ -18,14 +18,14 @@ export class ShowtimeController {
   }
 
   // GET /showtimes/:id
-  
+  @Public()
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.showtimeService.findOne(Number(id));
   }
 
   // GET /showtimes/:id/seats — lấy ghế + trạng thái booked
-  
+  @Public()
   @Get(':id/seats')
   getSeats(@Param('id') id: string) {
     return this.showtimeService.getSeats(Number(id));

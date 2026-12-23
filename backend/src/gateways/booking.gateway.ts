@@ -84,6 +84,12 @@ export class BookingGateway implements OnGatewayConnection, OnGatewayDisconnect 
 
     console.log(`[select_seat] showtimeId=${showtimeId} seatId=${seatId} userId=${userId}`);
 
+    const selectionError = await this.bookingService.getSeatSelectionError(showtimeId, seatId);
+    if (selectionError) {
+      client.emit('seat_error', { seatId, message: selectionError });
+      return;
+    }
+
     const locked = await this.seatLockService.isSeatLocked(showtimeId, seatId);
     if (locked) {
       client.emit('seat_error', { seatId, message: 'Ghế đã có người giữ' });

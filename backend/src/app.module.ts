@@ -7,6 +7,9 @@ import { ShowtimesModule } from './modules/showtimes/showtimes.module';
 import { MoviesModule } from './modules/movies/movies.module';
 import { TheatersModule } from './modules/theaters/theaters.module';
 import { AdminModule } from './modules/admin/admin.module';
+import { APP_GUARD } from '@nestjs/core';
+import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
+import { RolesGuard } from './common/guards/roles.guard';
 @Module({
   imports: [
     AuthModule,
@@ -17,6 +20,10 @@ import { AdminModule } from './modules/admin/admin.module';
     ShowtimesModule,
     AdminModule,
   ],
+  providers: [
+  { provide: APP_GUARD, useClass: JwtAuthGuard },
+  { provide: APP_GUARD, useClass: RolesGuard },
+],
  
 })
 export class AppModule {}

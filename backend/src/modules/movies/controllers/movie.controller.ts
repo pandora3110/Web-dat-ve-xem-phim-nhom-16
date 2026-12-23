@@ -13,18 +13,20 @@ import { MovieService } from '../services/movie.service';
 import { CreateMovieDto, UpdateMovieDto, MovieQueryDto } from '../dto/movie.dto';
 import { Public } from '../../../common/decorators/public.decorator';
 import { Roles } from '../../../common/decorators/roles.decorator';
-@Public()
+
 @Controller('movies')
 export class MovieController {
   constructor(private readonly movieService: MovieService) {}
 
   // GET /movies?page=1&limit=10&search=avengers
+  @Public()
   @Get()
   findAll(@Query() query: MovieQueryDto) {
     return this.movieService.findAll(query);
   }
 
   // GET /movies/:id
+  @Public()
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.movieService.findOne(Number(id));

@@ -1,5 +1,5 @@
 import {
-  Controller, Get, Post, Delete, Param, Body, Query,
+  Controller, Get, Post, Delete, Param, Body, Query, ForbiddenException
 } from '@nestjs/common';
 import { BookingService } from '../services/booking.service';
 import { BookingQueryDto, ConfirmBookingDto } from '../dto/booking.dto';
@@ -18,42 +18,28 @@ export class BookingController {
     return this.bookingService.findAll(query);
   }
 
-  // ✅ User xem booking của mình — cần login
-  @Get('user/:userId')
-  findByUser(@Param('userId') userId: string) {
-    return this.bookingService.findByUser(Number(userId));
-  }
+@Get('user/:userId')
+findByUser(@Req() req: any) {
+  return this.bookingService.findByUser(Number(req.user.id));
+}
 
-  // ✅ Xem ghế không cần login
-  @Public()
-  @Get('showtimes/:id/seats')
-  getSeats(@Param('id') id: string) {
-    return this.bookingService.getSeats(Number(id));
+@Get(':id')
+async findOne(@Param('id') id: string, @Req() req: any) {
+  const booking = await this.bookingService.findOne(Number(id));
+  if (req.user.role !== 'ADMIN' && booking.userId !== req.user.id) {
+    throw new ForbiddenException('Bạn không có quyền xem vé này');
   }
+  return booking;
+}
 
-  // ✅ Xem chi tiết booking — cần login
-  @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.bookingService.findOne(Number(id));
-  }
+@Post('confirm')
+confirm(@Body() dto: ConfirmBookingDto, @Req() req: any) {
+  return this.bookingService.confirmBooking(Number(req.user.id), dto.showtimeId, dto.seatIds);
+}
 
-  // ✅ Đặt vé — cần login (user thường)
-  @Post('confirm')
-  confirm(@Body() dto: ConfirmBookingDto) {
-    return this.bookingService.confirmBooking(
-      dto.userId,
-      dto.showtimeId,
-      dto.seatIds,
-    );
-  }
-
-  // ✅ Hủy vé — cần login (user thường)
-  @Delete(':id/cancel')
-  cancel(
-    @Param('id') id: string,
-    @Body() body: { userId: number },
-  ) {
-    return this.bookingService.cancel(Number(id), body.userId);
-  }
+@Delete(':id/cancel')
+cancel(@Param('id') id: string, @Req() req: any) {
+  return this.bookingService.cancel(Number(id), Number(req.user.id));
+}
   
 }
