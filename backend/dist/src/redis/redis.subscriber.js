@@ -11,7 +11,10 @@ const common_1 = require("@nestjs/common");
 const ioredis_1 = require("ioredis");
 let RedisSubscriber = class RedisSubscriber {
     constructor() {
-        this.sub = new ioredis_1.Redis();
+        this.sub = new ioredis_1.Redis({
+            host: process.env.REDIS_HOST ?? '127.0.0.1',
+            port: Number(process.env.REDIS_PORT ?? 6380),
+        });
     }
     onModuleInit() {
         // subscribe event expire
