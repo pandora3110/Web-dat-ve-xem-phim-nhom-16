@@ -6,9 +6,9 @@ export default defineConfig({
   server: {
     // Allow the temporary ngrok frontend URL while keeping normal Vite host checks.
     allowedHosts: ['.ngrok-free.dev'],
-    // VNPay can use the same public tunnel for the website and its server callback.
+    // VNPay return and IPN callbacks can use the same public frontend tunnel.
     proxy: {
-      '/payment/vnpay/ipn': {
+      '/payment/vnpay': {
         target: 'http://127.0.0.1:3000',
         changeOrigin: true,
       },
