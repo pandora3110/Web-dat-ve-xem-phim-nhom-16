@@ -163,7 +163,14 @@ export class ShowtimeService {
           },
         },
         bookings: {
-          where: { status: 'CONFIRMED' },
+          // A pending booking holds its seats until payment finishes or expires.
+          // Include active pending bookings so other customers see those seats as locked.
+          where: {
+            OR: [
+              { status: 'CONFIRMED' },
+              { status: 'PENDING', expiresAt: { gt: new Date() } },
+            ],
+          },
           include: { seats: { select: { seatId: true } } },
         },
       },
@@ -171,13 +178,18 @@ export class ShowtimeService {
 
     if (!showtime) throw new NotFoundException(`Suất chiếu #${id} không tồn tại`);
 
-    const bookedSeatIds = showtime.bookings
-      .flatMap((b) => b.seats.map((s) => s.seatId.toString()));
+    const confirmedSeatIds = new Set(showtime.bookings
+      .filter((booking) => booking.status === 'CONFIRMED')
+      .flatMap((booking) => booking.seats.map((seat) => seat.seatId.toString())));
+    const pendingSeatIds = new Set(showtime.bookings
+      .filter((booking) => booking.status === 'PENDING')
+      .flatMap((booking) => booking.seats.map((seat) => seat.seatId.toString())));
 
     return showtime.room.seats.map((s) => ({
       id: s.id.toString(),
       seatNumber: s.seatNumber,
-      status: bookedSeatIds.includes(s.id.toString()) ? 'booked' : 'available',
+      status: confirmedSeatIds.has(s.id.toString()) ? 'booked'
+        : pendingSeatIds.has(s.id.toString()) ? 'locked' : 'available',
     }));
   }
 

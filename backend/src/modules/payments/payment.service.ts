@@ -122,7 +122,7 @@ export class PaymentService {
       if (payment.status === PaymentStatus.PENDING) {
         await this.cancelPendingPayment(payment.bookingId, payment.id, params.vnp_TransactionNo ?? null);
       }
-      return { success: false, paid: false, bookingId: payment.bookingId.toString(), message: `Thanh toán chưa thành công (mã ${params.vnp_ResponseCode ?? 'không rõ'})` };
+      return { success: false, paid: false, cancelled: true, bookingId: payment.bookingId.toString(), message: `Thanh toán chưa thành công (mã ${params.vnp_ResponseCode ?? 'không rõ'})` };
     }
     if (payment.status === PaymentStatus.SUCCESS && payment.booking.status === BookingStatus.CONFIRMED) {
       return { success: true, paid: true, bookingId: payment.bookingId.toString(), message: 'Thanh toán thành công' };
@@ -131,7 +131,7 @@ export class PaymentService {
       return { success: false, paid: true, bookingId: payment.bookingId.toString(), message: 'VNPay đã ghi nhận tiền nhưng đơn không còn ghế để xác nhận. Vui lòng liên hệ quản trị viên để được hoàn tiền.' };
     }
     if (payment.status === PaymentStatus.FAILED || payment.booking.status === BookingStatus.CANCELLED) {
-      return { success: false, paid: false, bookingId: payment.bookingId.toString(), message: 'Thanh toán thất bại hoặc đơn đã hết hạn' };
+      return { success: false, paid: false, cancelled: true, bookingId: payment.bookingId.toString(), message: 'Thanh toán thất bại hoặc đơn đã hết hạn' };
     }
     return { success: false, pending: true, bookingId: payment.bookingId.toString(), message: 'Đang chờ VNPay xác nhận giao dịch' };
   }
