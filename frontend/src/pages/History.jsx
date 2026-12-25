@@ -1,103 +1,43 @@
 import { useEffect, useState } from "react";
-import axios from "axios";
+import { Link } from "react-router-dom";
+import CinemaHeader from "../components/CinemaHeader";
 import useAuthStore from "../store/auth.store";
+import axiosClient from "../services/axiosClient";
+
+const statusLabels = { CONFIRMED: "Đã xác nhận", PENDING: "Chờ xác nhận", CANCELLED: "Đã hủy" };
 
 export default function History() {
-  const { token } = useAuthStore();
-
+  const { user } = useAuthStore();
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
-
+  const [error, setError] = useState("");
   useEffect(() => {
-    fetchBookings();
-  }, []);
-
-  const fetchBookings = async () => {
-    try {
-      setLoading(true);
-
-      const res = await axios.get("http://localhost:3000/bookings/my", {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-
-      console.log(res.data);
-
-      // FIX CHÍNH
-      if (Array.isArray(res.data)) {
-        setBookings(res.data);
-      } else if (Array.isArray(res.data.data)) {
-        setBookings(res.data.data);
-      } else {
-        setBookings([]);
-      }
-    } catch (err) {
-      console.error(err);
-      setBookings([]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  if (loading) {
-    return (
-      <div
-        style={{
-          minHeight: "100vh",
-          background: "#0d0d0d",
-          color: "#fff",
-          padding: 40,
-        }}
-      >
-        Đang tải...
-      </div>
-    );
-  }
-
-  return (
-    <div
-      style={{
-        minHeight: "100vh",
-        background: "#0d0d0d",
-        color: "#fff",
-        padding: 40,
-      }}
-    >
-      <h1 style={{ marginBottom: 30 }}>Lịch sử đặt vé</h1>
-
-      {bookings.length === 0 ? (
-        <p>Chưa có vé nào</p>
-      ) : (
-        <div style={{ display: "grid", gap: 20 }}>
-          {bookings.map((booking) => (
-            <div
-              key={booking.id}
-              style={{
-                background: "#181818",
-                padding: 20,
-                borderRadius: 12,
-                border: "1px solid rgba(255,255,255,0.08)",
-              }}
-            >
-              <h2 style={{ marginBottom: 10 }}>
-                {booking.movieTitle || "Phim"}
-              </h2>
-
-              <p>Ghế: {booking.seats?.join(", ")}</p>
-
-              <p>
-                Ngày đặt:{" "}
-                {new Date(booking.createdAt).toLocaleString("vi-VN")}
-              </p>
-
-              <p style={{ color: "#e50914", fontWeight: 700 }}>
-                {booking.totalPrice?.toLocaleString("vi-VN")}đ
-              </p>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+    let active = true;
+    if (!user?.id) { setLoading(false); setError("Vui lòng đăng nhập lại."); return; }
+    axiosClient.get(`/bookings/user/${user.id}`).then(data => {
+      if (active) setBookings(Array.isArray(data) ? data : []);
+    }).catch(() => { if (active) setError("Không tải được lịch sử vé."); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [user?.id]);
+  return <div className="cinema-app">
+    <CinemaHeader />
+    <main className="cinema-container catalog">
+      <div className="catalog-heading"><div>
+        <div className="cinema-eyebrow"><span className="eyebrow-line" /> TÀI KHOẢN</div>
+        <h1>Lịch sử vé</h1><p>Xem lại thông tin các vé bạn đã đặt.</p>
+      </div></div>
+      {loading ? <p role="status">Đang tải vé...</p> : error ? <p role="alert">{error}</p>
+        : !bookings.length ? <div className="catalog-status">Bạn chưa có vé nào. <Link to="/">Khám phá phim</Link></div>
+        : <div className="history-list">{bookings.map(b => <article className="history-card" key={b.id}>
+          <span className="history-status">{statusLabels[b.status] || b.status}</span>
+          <h3>{b.showtime?.movie?.title || "Phim"}</h3>
+          <p>Mã vé #{b.id}</p>
+          {b.showtime?.startTime && <p>Suất chiếu {new Date(b.showtime.startTime).toLocaleString("vi-VN")}</p>}
+          <p>{b.showtime?.room?.theater?.name} · {b.showtime?.room?.name}</p>
+          <p>Ghế {b.seats?.map(s => s.seatNumber).join(", ")}</p>
+          <p>Tổng tiền {Number(b.totalPrice).toLocaleString("vi-VN")}đ</p>
+        </article>)}</div>}
+    </main>
+  </div>;
 }

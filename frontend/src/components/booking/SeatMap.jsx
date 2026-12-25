@@ -195,10 +195,10 @@ export default function SeatMap({ showtimeId }) {
   };
 
   return (
-    <div style={{ minHeight: "100vh", background: "#0d0d0d", color: "#f0f0f0", padding: "0 0 60px" }}>
+    <div style={{ minHeight: "100vh", background: "#0f0f23", color: "#f0f0f0", padding: "0 0 60px" }}>
       <style>{`
         * { box-sizing: border-box; }
-        html, body, #root { background: #0d0d0d !important; margin: 0; padding: 0; }
+        html, body, #root { background: #0f0f23 !important; margin: 0; padding: 0; }
         @keyframes slideDown { from { opacity:0; transform:translateY(-12px); } to { opacity:1; transform:translateY(0); } }
       `}</style>
 
@@ -238,13 +238,13 @@ export default function SeatMap({ showtimeId }) {
             fontSize: 13, cursor: "pointer", display: "flex", alignItems: "center", gap: 6,
             transition: "all 0.2s",
           }}
-          onMouseEnter={e => { e.currentTarget.style.borderColor = "#e50914"; e.currentTarget.style.color = "#fff"; }}
+          onMouseEnter={e => { e.currentTarget.style.borderColor = "#a87917"; e.currentTarget.style.color = "#fff"; }}
           onMouseLeave={e => { e.currentTarget.style.borderColor = "rgba(255,255,255,0.12)"; e.currentTarget.style.color = "#ccc"; }}
         >← Quay lại</button>
 
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <div style={{ width: 28, height: 28, background: "#e50914", borderRadius: 6, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 13 }}>C</div>
-          <span style={{ fontWeight: 800, fontSize: 15 }}>Cine<span style={{ color: "#e50914" }}>Book</span></span>
+          <div style={{ width: 28, height: 28, background: "#a87917", borderRadius: 6, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 13 }}>C</div>
+          <span style={{ fontWeight: 800, fontSize: 15 }}>Cine<span style={{ color: "#a87917" }}>Book</span></span>
         </div>
 
         <div style={{ width: 100 }} />
@@ -255,7 +255,7 @@ export default function SeatMap({ showtimeId }) {
         {/* ── Showtime Info ── */}
         {showtime && (
           <div style={{
-            background: "#161616", border: "1px solid rgba(255,255,255,0.07)",
+            background: "#1b1b30", border: "1px solid rgba(255,255,255,0.07)",
             borderRadius: 14, padding: "18px 22px", marginBottom: 28,
             display: "flex", gap: 16, alignItems: "center",
           }}>
@@ -346,7 +346,7 @@ export default function SeatMap({ showtimeId }) {
 
         {/* ── Footer booking bar ── */}
         <div style={{
-          background: "#161616", border: "1px solid rgba(255,255,255,0.07)",
+          background: "#1b1b30", border: "1px solid rgba(255,255,255,0.07)",
           borderRadius: 14, padding: "18px 22px",
           display: "flex", alignItems: "center", justifyContent: "space-between",
           gap: 16, flexWrap: "wrap",
@@ -373,7 +373,7 @@ export default function SeatMap({ showtimeId }) {
             {selectedSeats.length > 0 && (
               <div style={{ textAlign: "right" }}>
                 <p style={{ margin: "0 0 2px", fontSize: 12, color: "#666" }}>Tổng tiền</p>
-                <span style={{ fontSize: 20, fontWeight: 800, color: "#e50914" }}>
+                <span style={{ fontSize: 20, fontWeight: 800, color: "#a87917" }}>
                   {totalPrice.toLocaleString()}đ
                 </span>
               </div>
@@ -383,15 +383,15 @@ export default function SeatMap({ showtimeId }) {
               disabled={!selectedSeats.length}
               style={{
                 padding: "13px 28px",
-                background: selectedSeats.length ? "#e50914" : "#222",
+                background: selectedSeats.length ? "#a87917" : "#222",
                 color: selectedSeats.length ? "#fff" : "#555",
-                border: `1px solid ${selectedSeats.length ? "#e50914" : "#333"}`,
+                border: `1px solid ${selectedSeats.length ? "#a87917" : "#333"}`,
                 borderRadius: 10, cursor: selectedSeats.length ? "pointer" : "not-allowed",
                 fontWeight: 700, fontSize: 15, transition: "all 0.2s",
                 whiteSpace: "nowrap",
               }}
               onMouseEnter={e => { if (selectedSeats.length) e.currentTarget.style.background = "#c40812"; }}
-              onMouseLeave={e => { if (selectedSeats.length) e.currentTarget.style.background = "#e50914"; }}
+              onMouseLeave={e => { if (selectedSeats.length) e.currentTarget.style.background = "#a87917"; }}
             >
               🎟 Đặt {selectedSeats.length > 0 ? `${selectedSeats.length} ghế` : "vé"}
             </button>

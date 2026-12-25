@@ -1,11 +1,12 @@
 // src/App.jsx
-
+import ChatBox from "./components/ChatBox";
 import {
   BrowserRouter,
   Routes,
   Route,
   Navigate,
   useParams,
+  useLocation,
 } from "react-router-dom";
 
 import Home from "./pages/Home";
@@ -56,6 +57,14 @@ function BookingPage() {
   return (
     <SeatMap showtimeId={showtimeId} />
   );
+}
+
+function CustomerChat() {
+  const { pathname } = useLocation();
+  const { user } = useAuthStore();
+  if (pathname === "/admin" || pathname.startsWith("/admin/") ||
+      pathname === "/login" || pathname.startsWith("/auth/")) return null;
+  return <ChatBox key={user?.id ?? "guest"} />;
 }
 
 /* ───────────────── APP ───────────────── */
@@ -149,6 +158,8 @@ function App() {
         />
 
       </Routes>
+      <CustomerChat />
+
     </BrowserRouter>
   );
 }

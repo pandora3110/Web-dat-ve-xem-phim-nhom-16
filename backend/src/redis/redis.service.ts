@@ -1,8 +1,9 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import Redis from 'ioredis';
 
 @Injectable()
-export class RedisService implements OnModuleInit {
+export class RedisService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(RedisService.name);
   private client!: Redis;
 
   onModuleInit() {
@@ -10,6 +11,11 @@ export class RedisService implements OnModuleInit {
       host: process.env.REDIS_HOST ?? '127.0.0.1',
       port: Number(process.env.REDIS_PORT ?? 6380),
     });
+    this.client.on('error', error => this.logger.error(error.message));
+  }
+
+  onModuleDestroy() {
+    this.client?.disconnect();
   }
 
   // ✅ set thường
