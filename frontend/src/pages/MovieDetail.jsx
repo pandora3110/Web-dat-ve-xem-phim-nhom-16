@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import CinemaHeader from "../components/CinemaHeader";
 import movieApi from "../services/modules/movie.api";
 import showtimeApi from "../services/modules/showtime.api";
+import { youtubeEmbedUrl } from "../utils/trailer";
 
 const dayKey = value => new Date(value).toLocaleDateString("en-CA");
 const timeLabel = value => new Date(value).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
@@ -29,6 +30,7 @@ export default function MovieDetail() {
   }, [id]);
 
   const dates = [...new Set(times.map(s => dayKey(s.startTime)))];
+  const trailerEmbedUrl = youtubeEmbedUrl(movie?.trailerUrl);
   const theaters = times.filter(s => dayKey(s.startTime) === date).reduce((groups, s) => {
     const name = s.room?.theater?.name || "Rạp";
     (groups[name] ||= []).push(s);
@@ -56,6 +58,10 @@ export default function MovieDetail() {
               </div>
             </div>
           </section>
+          {trailerEmbedUrl && <section className="cinema-container movie-trailer-section" aria-label={`Trailer phim ${movie.title}`}>
+            <div className="catalog-heading"><div><div className="cinema-eyebrow"><span className="eyebrow-line" /> TRAILER</div><h2>Xem trailer</h2></div></div>
+            <div className="movie-trailer-frame"><iframe src={trailerEmbedUrl} title={`Trailer ${movie.title}`} allow="autoplay; encrypted-media; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen /></div>
+          </section>}
           <section className="cinema-container catalog" id="lich-chieu">
             <div className="catalog-heading"><div>
               <div className="cinema-eyebrow"><span className="eyebrow-line" /> ĐẶT VÉ</div>

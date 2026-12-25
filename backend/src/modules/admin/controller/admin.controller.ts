@@ -37,7 +37,7 @@ export class AdminController {
 
   // GET /admin/bookings?page=1&status=CONFIRMED
   @Get('bookings')
-  getBookings(@Query() query: any) {
+  getBookings(@Query() query: { page?: number; limit?: number; status?: string; search?: string }) {
     return this.adminService.getBookings(query);
   }
 }

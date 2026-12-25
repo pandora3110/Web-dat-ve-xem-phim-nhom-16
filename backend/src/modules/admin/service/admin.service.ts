@@ -64,6 +64,7 @@ export class AdminService {
       where.OR = [
         { name: { contains: query.search } },
         { email: { contains: query.search } },
+        ...( /^\d+$/.test(String(query.search)) ? [{ id: BigInt(query.search) }] : []),
       ];
     }
 
@@ -115,13 +116,23 @@ export class AdminService {
   }
 
   // Danh sách booking
-  async getBookings(query: { page?: number; limit?: number; status?: string }) {
+  async getBookings(query: { page?: number; limit?: number; status?: string; search?: string }) {
     const page = Number(query.page) || 1;
     const limit = Number(query.limit) || 10;
     const skip = (page - 1) * limit;
 
     const where: any = {};
     if (query.status) where.status = query.status;
+    if (query.search) {
+      const search = query.search.trim();
+      where.OR = [
+        { user: { name: { contains: search } } },
+        { user: { email: { contains: search } } },
+        { showtime: { movie: { title: { contains: search } } } },
+        { showtime: { room: { theater: { name: { contains: search } } } } },
+        ...( /^\d+$/.test(search) ? [{ id: BigInt(search) }] : []),
+      ];
+    }
 
     const [bookings, total] = await Promise.all([
       this.prisma.booking.findMany({

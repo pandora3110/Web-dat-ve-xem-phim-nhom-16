@@ -1,193 +1,174 @@
-// src/pages/admin/Movies.jsx
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import AdminLayout from "../../components/layout/AdminLayout";
+import { exportExcel, exportJson, fetchAllPages, field, ImportPreview, normalizedHeader, readImportFile } from "../../components/admin/DataTransfer";
+import { ColumnPicker, PageSize, Pager, useAdminShortcuts, useRowSelection } from "../../components/admin/TableFeatures";
 import movieApi from "../../services/modules/movie.api";
+import { youtubeEmbedUrl } from "../../utils/trailer";
 
-const emptyForm = { title: "", description: "", duration: "", releaseDate: "", posterUrl: "" };
+const emptyForm = { title: "", description: "", duration: "", releaseDate: "", posterUrl: "", trailerUrl: "" };
+const columns = [
+  { key: "poster", label: "Poster" }, { key: "title", label: "Tên phim" },
+  { key: "description", label: "Mô tả" }, { key: "duration", label: "Thời lượng" },
+  { key: "releaseDate", label: "Ngày khởi chiếu" },
+  { key: "trailerUrl", label: "Trailer" },
+];
+const cell = { padding: "12px 14px", borderBottom: "1px solid #edf0f4", textAlign: "left" };
 
 export default function AdminMovies() {
-  const [movies, setMovies] = useState([]);
-  const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [showForm, setShowForm] = useState(false);
-  const [editMovie, setEditMovie] = useState(null);
-  const [form, setForm] = useState(emptyForm);
-  const [saving, setSaving] = useState(false);
+  const [movies, setMovies] = useState([]), [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1), [pageSize, setPageSize] = useState(10), [totalPages, setTotalPages] = useState(1);
+  const [search, setSearch] = useState(""), [loading, setLoading] = useState(true);
+  const [showForm, setShowForm] = useState(false), [editMovie, setEditMovie] = useState(null);
+  const [detail, setDetail] = useState(null), [form, setForm] = useState(emptyForm), [saving, setSaving] = useState(false);
+  const [visible, setVisible] = useState(columns.map(column => column.key));
+  const [importRows, setImportRows] = useState(null), [importing, setImporting] = useState(false);
+  const fileInput = useRef(null);
+  const searchRef = useRef(null);
+  const selection = useRowSelection(movies);
 
   const fetchMovies = () => {
     setLoading(true);
-    movieApi.getAll({ page, limit: 10, search })
-      .then((data) => {
-        setMovies(data.data);
-        setTotal(data.total);
-        setTotalPages(data.totalPages);
-      })
+    movieApi.getAll({ page, limit: pageSize, search })
+      .then(data => { setMovies(data.data); setTotal(data.total); setTotalPages(data.totalPages); })
       .finally(() => setLoading(false));
   };
+  useEffect(() => { fetchMovies(); }, [page, pageSize, search]);
 
-  useEffect(() => { fetchMovies(); }, [page, search]);
-
-  const openCreate = () => {
-    setEditMovie(null);
-    setForm(emptyForm);
-    setShowForm(true);
-  };
-
-  const openEdit = (movie) => {
+  const openCreate = () => { setEditMovie(null); setForm(emptyForm); setShowForm(true); };
+  useAdminShortcuts({ onCreate: openCreate, searchRef });
+  const openEdit = movie => {
     setEditMovie(movie);
-    setForm({
-      title: movie.title,
-      description: movie.description ?? "",
-      duration: movie.duration,
-      releaseDate: new Date(movie.releaseDate).toISOString().split("T")[0],
-      posterUrl: movie.posterUrl ?? "",
-    });
+    setForm({ title: movie.title, description: movie.description ?? "", duration: movie.duration,
+      releaseDate: new Date(movie.releaseDate).toISOString().slice(0, 10), posterUrl: movie.posterUrl ?? "", trailerUrl: movie.trailerUrl ?? "" });
     setShowForm(true);
   };
-
-  const handleSave = async () => {
+  const save = async () => {
+    if (form.trailerUrl.trim() && !youtubeEmbedUrl(form.trailerUrl)) return alert("Vui lòng nhập liên kết trailer YouTube hợp lệ.");
     setSaving(true);
     try {
-      if (editMovie) {
-        await movieApi.update(editMovie.id, form);
-      } else {
-        await movieApi.create(form);
+      const payload = { ...form, duration: Number(form.duration) };
+      if (editMovie) await movieApi.update(editMovie.id, payload); else await movieApi.create(payload);
+      setShowForm(false); fetchMovies();
+    } catch (error) { alert(error.response?.data?.message || "Không lưu được phim."); }
+    finally { setSaving(false); }
+  };
+  const removeMany = async ids => {
+    if (!confirm(`Xóa ${ids.length} phim đã chọn? Phim đang có suất chiếu hoặc đánh giá có thể bị database từ chối.`)) return;
+    const results = await Promise.allSettled(ids.map(id => movieApi.remove(id)));
+    const failed = results.filter(result => result.status === "rejected").length;
+    selection.clear(); fetchMovies();
+    if (failed) alert(`Đã xóa ${ids.length - failed} phim. ${failed} phim không xóa được vì còn dữ liệu liên quan.`);
+  };
+  const copyMovies = async ids => {
+    if (ids.length > 1 && !confirm(`Tạo ${ids.length} bản sao phim? Bản sao sẽ không kèm suất chiếu và đánh giá.`)) return;
+    try {
+      const allMovies = await fetchAllPages(movieApi.getAll);
+      const byId = new Map(allMovies.map(movie => [String(movie.id), movie]));
+      const names = new Set(allMovies.map(movie => normalizedHeader(movie.title)));
+      let copied = 0;
+      const failed = [];
+      for (const id of ids) {
+        const movie = byId.get(String(id));
+        if (!movie) { failed.push(String(id)); continue; }
+        const base = `${movie.title} (bản sao)`;
+        let title = base, suffix = 2;
+        while (names.has(normalizedHeader(title))) title = `${base} ${suffix++}`;
+        try {
+          await movieApi.create({ title, description: movie.description ?? "", duration: movie.duration,
+            releaseDate: new Date(movie.releaseDate).toISOString().slice(0, 10), posterUrl: movie.posterUrl ?? "", trailerUrl: movie.trailerUrl ?? "" });
+          names.add(normalizedHeader(title)); copied += 1;
+        } catch { failed.push(movie.title); }
       }
-      setShowForm(false);
-      fetchMovies();
-    } finally {
-      setSaving(false);
+      selection.clear(); fetchMovies();
+      alert(`Đã tạo ${copied}/${ids.length} bản sao phim.${failed.length ? `\nKhông sao chép được: ${failed.join(", ")}` : ""}`);
+    } catch { alert("Không tải được danh sách phim để sao chép."); }
+  };
+  const exportRows = async type => {
+    try {
+      const rows = await fetchAllPages(movieApi.getAll, search ? { search } : {});
+      const output = rows.map(movie => ({ id: movie.id, title: movie.title, description: movie.description ?? "", duration: movie.duration, releaseDate: String(movie.releaseDate).slice(0, 10), posterUrl: movie.posterUrl ?? "", trailerUrl: movie.trailerUrl ?? "" }));
+      if (type === "excel") exportExcel("cinebook-phim", "Phim", output); else exportJson("cinebook-phim", output);
+    } catch { alert("Không xuất được dữ liệu phim."); }
+  };
+  const previewImport = async file => {
+    if (!file) return;
+    try {
+      const input = await readImportFile(file);
+      const existing = await fetchAllPages(movieApi.getAll);
+      const knownTitles = new Set(existing.map(movie => normalizedHeader(movie.title)));
+      const fileTitles = new Set();
+      const preview = input.map((row, index) => {
+        const title = String(field(row, ["title", "ten phim", "ten"])).trim();
+        const description = String(field(row, ["description", "mo ta"])).trim();
+        const duration = Number(field(row, ["duration", "thoi luong"]));
+        const rawDate = field(row, ["releaseDate", "ngay khoi chieu", "ngay chieu"]);
+        const releaseDate = rawDate instanceof Date ? rawDate.toISOString().slice(0, 10) : String(rawDate ?? "").trim().slice(0, 10);
+        const posterUrl = String(field(row, ["posterUrl", "poster url", "poster", "url poster"])).trim();
+        const trailerUrl = String(field(row, ["trailerUrl", "trailer url", "trailer", "url trailer"])).trim();
+        let error = "";
+        if (!row || typeof row !== "object" || Array.isArray(row)) error = "Dữ liệu dòng không hợp lệ";
+        else if (!title) error = "Thiếu tên phim";
+        else if (!Number.isInteger(duration) || duration < 1) error = "Thời lượng phải là số phút lớn hơn 0";
+        else if (!/^\d{4}-\d{2}-\d{2}$/.test(releaseDate) || Number.isNaN(Date.parse(releaseDate))) error = "Ngày khởi chiếu cần theo dạng YYYY-MM-DD";
+        else if (trailerUrl && !youtubeEmbedUrl(trailerUrl)) error = "Liên kết trailer cần là URL YouTube hợp lệ";
+        const key = normalizedHeader(title);
+        const duplicate = !error && (knownTitles.has(key) || fileTitles.has(key));
+        if (key) fileTitles.add(key);
+        return { rowNumber: index + 2, label: title || "(chưa có tên)", error, duplicate,
+          data: { title, description, duration, releaseDate, posterUrl, trailerUrl } };
+      });
+      setImportRows(preview);
+    } catch (error) { alert(error.message || "Không đọc được file."); }
+    finally { if (fileInput.current) fileInput.current.value = ""; }
+  };
+  const importValidRows = async rows => {
+    setImporting(true);
+    let success = 0;
+    const failures = [];
+    for (const row of rows) {
+      try { await movieApi.create(row.data); success += 1; }
+      catch (error) { failures.push(`Dòng ${row.rowNumber}: ${error.response?.data?.message || "lỗi ghi dữ liệu"}`); }
     }
+    setImporting(false); setImportRows(null); fetchMovies();
+    alert(`Đã nhập ${success}/${rows.length} phim.${failures.length ? `\n\nKhông nhập được:\n${failures.slice(0, 8).join("\n")}` : ""}`);
   };
 
-  const handleDelete = async (id, title) => {
-    if (!confirm(`Xóa phim "${title}"?`)) return;
-    await movieApi.remove(id);
-    fetchMovies();
-  };
+  return <AdminLayout><div className="admin-crud-page">
+    <header className="admin-crud-heading"><div><h1>Quản lý phim</h1><p>{total} phim</p></div><div className="admin-data-actions"><button className="admin-secondary" onClick={() => exportExcel("mau-import-phim", "Phim", [{ title: "Tên phim", description: "Mô tả", duration: 120, releaseDate: "2027-01-30", posterUrl: "https://...", trailerUrl: "https://www.youtube.com/watch?v=..." }])}>Tải mẫu</button><button className="admin-secondary" onClick={() => fileInput.current?.click()}>Nhập Excel / JSON</button><input ref={fileInput} hidden type="file" accept=".xlsx,.xls,.csv,.json,application/json" onChange={event => previewImport(event.target.files?.[0])} /><button className="admin-secondary" onClick={() => exportRows("excel")}>Xuất Excel</button><button className="admin-secondary" onClick={() => exportRows("json")}>Xuất JSON</button><button className="admin-primary" title="Phím tắt Ctrl+Alt+N" onClick={openCreate}>+ Thêm phim</button></div></header>
+    <div className="admin-crud-toolbar">
+      <input ref={searchRef} className="admin-search" placeholder="Tìm theo tên, mô tả hoặc mã phim... (Ctrl+Alt+F)" value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} />
+      <PageSize value={pageSize} onChange={value => { setPageSize(value); setPage(1); }} />
+      <ColumnPicker storageKey="admin.movies.columns" columns={columns} visible={visible} onChange={setVisible} />
+      {selection.selected.length > 0 && <button className="admin-secondary" onClick={() => copyMovies(selection.selected)}>Sao chép {selection.selected.length} phim</button>}
+      {selection.selected.length > 0 && <button className="admin-danger" onClick={() => removeMany(selection.selected)}>Xóa {selection.selected.length} phim đã chọn</button>}
+    </div>
+    <div className="admin-table-wrap"><table className="admin-data-table"><thead><tr>
+      <th style={cell}><input aria-label="Chọn tất cả trang" type="checkbox" checked={selection.pageSelected} onChange={selection.togglePage} /></th>
+      {columns.filter(column => visible.includes(column.key)).map(column => <th style={cell} key={column.key}>{column.label}</th>)}<th style={cell}>Thao tác</th>
+    </tr></thead><tbody>
+      {loading ? <tr><td colSpan={columns.length + 2} className="admin-empty">Đang tải...</td></tr> : movies.length === 0 ? <tr><td colSpan={columns.length + 2} className="admin-empty">Không có phim phù hợp.</td></tr> : movies.map(movie => <tr key={movie.id}>
+        <td style={cell}><input aria-label={`Chọn ${movie.title}`} type="checkbox" checked={selection.isSelected(movie.id)} onChange={() => selection.toggle(movie.id)} /></td>
+        {visible.includes("poster") && <td style={cell}>{movie.posterUrl ? <img className="admin-movie-thumb" src={movie.posterUrl} alt={movie.title} /> : "—"}</td>}
+        {visible.includes("title") && <td style={cell}><strong>{movie.title}</strong><small className="admin-id">#{movie.id}</small></td>}
+        {visible.includes("description") && <td style={cell} className="admin-truncate">{movie.description || "—"}</td>}
+        {visible.includes("duration") && <td style={cell}>{movie.duration} phút</td>}
+        {visible.includes("releaseDate") && <td style={cell}>{new Date(movie.releaseDate).toLocaleDateString("vi-VN")}</td>}
+        {visible.includes("trailerUrl") && <td style={cell}>{movie.trailerUrl ? "Có trailer" : "—"}</td>}
+        <td style={cell}><div className="admin-row-actions"><button onClick={async () => setDetail(await movieApi.getOne(movie.id))}>Chi tiết</button><button onClick={() => openEdit(movie)}>Sửa</button><button onClick={() => copyMovies([movie.id])}>Sao chép</button><button className="admin-danger" onClick={() => removeMany([movie.id])}>Xóa</button></div></td>
+      </tr>)}
+    </tbody></table></div>
+    <Pager page={page} totalPages={totalPages} total={total} pageSize={pageSize} onPageChange={setPage} />
 
-  return (
-    <AdminLayout>
-      <div style={{ padding: 32 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
-          <h1 style={{ margin: 0, fontSize: 24 }}>🎬 Quản lý phim</h1>
-          <button onClick={openCreate} style={{ padding: "8px 20px", background: "#e50914", color: "#fff", border: "none", borderRadius: 8, cursor: "pointer", fontWeight: 600 }}>
-            + Thêm phim
-          </button>
-        </div>
-
-        <input
-          placeholder="Tìm kiếm phim..."
-          value={search}
-          onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-          style={{ padding: "8px 16px", borderRadius: 8, border: "1px solid #ddd", width: 280, marginBottom: 20, fontSize: 14 }}
-        />
-
-        {/* Table */}
-        <div style={{ background: "#fff", borderRadius: 12, boxShadow: "0 2px 8px rgba(0,0,0,0.08)", overflow: "hidden" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-            <thead style={{ background: "#f8f9fa" }}>
-              <tr>
-                {["Poster", "Tên phim", "Thời lượng", "Ngày chiếu", "Thao tác"].map((h) => (
-                  <th key={h} style={{ padding: "12px 16px", textAlign: "left", color: "#555", fontWeight: 600, borderBottom: "1px solid #eee" }}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr><td colSpan={5} style={{ padding: 40, textAlign: "center", color: "#888" }}>Đang tải...</td></tr>
-              ) : movies.map((m) => (
-                <tr key={m.id} style={{ borderBottom: "1px solid #f5f5f5" }}>
-                  <td style={{ padding: "10px 16px" }}>
-                    {m.posterUrl
-                      ? <img src={m.posterUrl} alt={m.title} style={{ width: 40, height: 56, objectFit: "cover", borderRadius: 4 }} />
-                      : <div style={{ width: 40, height: 56, background: "#1a1a2e", borderRadius: 4, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18 }}>🎥</div>
-                    }
-                  </td>
-                  <td style={{ padding: "10px 16px", fontWeight: 500 }}>{m.title}</td>
-                  <td style={{ padding: "10px 16px", color: "#555" }}>{m.duration} phút</td>
-                  <td style={{ padding: "10px 16px", color: "#555" }}>
-                    {new Date(m.releaseDate).toLocaleDateString("vi-VN")}
-                  </td>
-                  <td style={{ padding: "10px 16px" }}>
-                    <div style={{ display: "flex", gap: 6 }}>
-                      <button onClick={() => openEdit(m)} style={{ padding: "4px 12px", borderRadius: 6, border: "1px solid #3498db", background: "#fff", color: "#3498db", cursor: "pointer", fontSize: 12 }}>
-                        Sửa
-                      </button>
-                      <button onClick={() => handleDelete(m.id, m.title)} style={{ padding: "4px 12px", borderRadius: 6, border: "1px solid #e50914", background: "#fff", color: "#e50914", cursor: "pointer", fontSize: 12 }}>
-                        Xóa
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Pagination */}
-        {totalPages > 1 && (
-          <div style={{ display: "flex", justifyContent: "center", gap: 8, marginTop: 20 }}>
-            <button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1} style={btnStyle}>← Trước</button>
-            {Array.from({ length: totalPages }).map((_, i) => (
-              <button key={i} onClick={() => setPage(i + 1)} style={{ ...btnStyle, background: page === i + 1 ? "#e50914" : "#fff", color: page === i + 1 ? "#fff" : "#000" }}>
-                {i + 1}
-              </button>
-            ))}
-            <button onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page === totalPages} style={btnStyle}>Tiếp →</button>
-          </div>
-        )}
-      </div>
-
-      {/* Modal Form */}
-      {showForm && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000 }}>
-          <div style={{ background: "#111111", borderRadius: 16, padding: 32, width: 480, maxHeight: "90vh", overflowY: "auto" }}>
-            <h2 style={{ margin: "0 0 20px" }}>{editMovie ? "Sửa phim" : "Thêm phim mới"}</h2>
-
-            {[
-              { label: "Tên phim *", key: "title", type: "text" },
-              { label: "Thời lượng (phút) *", key: "duration", type: "number" },
-              { label: "Ngày khởi chiếu *", key: "releaseDate", type: "date" },
-              { label: "Poster URL", key: "posterUrl", type: "text" },
-            ].map(({ label, key, type }) => (
-              <div key={key} style={{ marginBottom: 16 }}>
-                <label style={{ display: "block", marginBottom: 6, fontSize: 13, fontWeight: 600, color: "#555" }}>{label}</label>
-                <input
-                  type={type}
-                  value={form[key]}
-                  onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-                  style={{ width: "100%", padding: "8px 12px", borderRadius: 8, border: "1px solid #ddd", fontSize: 14, boxSizing: "border-box" }}
-                />
-              </div>
-            ))}
-
-            <div style={{ marginBottom: 20 }}>
-              <label style={{ display: "block", marginBottom: 6, fontSize: 13, fontWeight: 600, color: "#555" }}>Mô tả</label>
-              <textarea
-                value={form.description}
-                onChange={(e) => setForm({ ...form, description: e.target.value })}
-                rows={3}
-                style={{ width: "100%", padding: "8px 12px", borderRadius: 8, border: "1px solid #ddd", fontSize: 14, boxSizing: "border-box", resize: "vertical" }}
-              />
-            </div>
-
-            <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
-              <button onClick={() => setShowForm(false)} style={{ padding: "8px 20px", borderRadius: 8, border: "1px solid #ddd", background: "#fff", cursor: "pointer" }}>
-                Hủy
-              </button>
-              <button onClick={handleSave} disabled={saving} style={{ padding: "8px 20px", borderRadius: 8, border: "none", background: "#e50914", color: "#fff", cursor: "pointer", fontWeight: 600 }}>
-                {saving ? "Đang lưu..." : "Lưu"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </AdminLayout>
-  );
+    {showForm && <div className="admin-modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setShowForm(false); }}><section className="admin-modal"><h2>{editMovie ? "Cập nhật phim" : "Thêm phim"}</h2>
+      <label>Tên phim<input value={form.title} onChange={event => setForm({ ...form, title: event.target.value })} /></label>
+      <label>Mô tả<textarea rows={4} value={form.description} onChange={event => setForm({ ...form, description: event.target.value })} /></label>
+      <label>Thời lượng (phút)<input type="number" min="1" value={form.duration} onChange={event => setForm({ ...form, duration: event.target.value })} /></label>
+      <label>Ngày khởi chiếu<input type="date" value={form.releaseDate} onChange={event => setForm({ ...form, releaseDate: event.target.value })} /></label>
+      <label>Poster URL<input value={form.posterUrl} onChange={event => setForm({ ...form, posterUrl: event.target.value })} /></label>
+      <label>Trailer YouTube URL<input type="url" placeholder="https://www.youtube.com/watch?v=..." value={form.trailerUrl} onChange={event => setForm({ ...form, trailerUrl: event.target.value })} /></label>
+      <footer><button onClick={() => setShowForm(false)}>Hủy</button><button className="admin-primary" disabled={saving} onClick={save}>{saving ? "Đang lưu..." : "Lưu"}</button></footer>
+    </section></div>}
+    {detail && <div className="admin-modal-backdrop" onClick={() => setDetail(null)}><section className="admin-modal" onClick={event => event.stopPropagation()}><h2>Chi tiết phim</h2>{detail.posterUrl && <img className="admin-detail-poster" src={detail.posterUrl} alt={detail.title} />}<dl className="admin-detail-list"><dt>Mã</dt><dd>{detail.id}</dd><dt>Tên</dt><dd>{detail.title}</dd><dt>Mô tả</dt><dd>{detail.description || "Chưa có mô tả"}</dd><dt>Thời lượng</dt><dd>{detail.duration} phút</dd><dt>Khởi chiếu</dt><dd>{new Date(detail.releaseDate).toLocaleDateString("vi-VN")}</dd><dt>Trailer</dt><dd>{detail.trailerUrl ? <a href={detail.trailerUrl} target="_blank" rel="noreferrer">Mở trailer YouTube</a> : "Chưa có trailer"}</dd><dt>Số suất chiếu</dt><dd>{detail.showtimes?.length ?? 0}</dd></dl><footer><button onClick={() => setDetail(null)}>Đóng</button></footer></section></div>}
+    {importRows && <ImportPreview title="Xem trước dữ liệu phim" rows={importRows} busy={importing} onClose={() => setImportRows(null)} onImport={importValidRows} />}
+  </div></AdminLayout>;
 }
-
-const btnStyle = { padding: "6px 14px", borderRadius: 6, border: "1px solid #ddd", cursor: "pointer", background: "#fff" };

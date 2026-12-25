@@ -14,7 +14,13 @@ export class MovieService {
     const skip = (page - 1) * limit;
 
     const where = query.search
-      ? { title: { contains: query.search } }
+      ? {
+          OR: [
+            { title: { contains: query.search } },
+            { description: { contains: query.search } },
+            ...( /^\d+$/.test(String(query.search)) ? [{ id: BigInt(query.search) }] : []),
+          ],
+        }
       : {};
 
     const [movies, total] = await Promise.all([
@@ -30,6 +36,7 @@ export class MovieService {
           duration: true,
           releaseDate: true,
           posterUrl: true,
+          trailerUrl: true,
         },
       }),
       this.prisma.movie.count({ where }),
@@ -114,6 +121,7 @@ async create(dto: CreateMovieDto) {
       duration: dto.duration,
       releaseDate: new Date(dto.releaseDate),
       posterUrl: dto.posterUrl ?? null,       // ✅ undefined → null
+      trailerUrl: dto.trailerUrl?.trim() || null,
     },
   });
 
@@ -131,6 +139,7 @@ async update(id: number, dto: UpdateMovieDto) {
       ...(dto.duration !== undefined && { duration: dto.duration }),
       ...(dto.releaseDate !== undefined && { releaseDate: new Date(dto.releaseDate) }),
       ...(dto.posterUrl !== undefined && { posterUrl: dto.posterUrl ?? null }),
+      ...(dto.trailerUrl !== undefined && { trailerUrl: dto.trailerUrl?.trim() || null }),
     },
   });
 

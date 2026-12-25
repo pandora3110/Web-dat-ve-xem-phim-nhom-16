@@ -16,4 +16,7 @@ export class ShowtimeQueryDto {
   movieId?: number;   // lọc theo phim
   roomId?: number;    // lọc theo phòng
   date?: string;      // lọc theo ngày (YYYY-MM-DD)
+  page?: number;
+  limit?: number;
+  search?: string;
 }

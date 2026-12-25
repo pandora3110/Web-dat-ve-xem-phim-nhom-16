@@ -45,6 +45,7 @@ model Movie {
   duration     Int
   releaseDate  DateTime
   posterUrl    String?
+  trailerUrl   String?  @db.VarChar(2048)
 
   showtimes    Showtime[]
   reviews      Review[]

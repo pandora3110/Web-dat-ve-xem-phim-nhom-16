@@ -19,22 +19,41 @@ export class ShowtimeService {
       where.startTime = { gte: start, lt: end };
     }
 
-    const showtimes = await this.prisma.showtime.findMany({
-      where,
-      include: {
-        movie: { select: { id: true, title: true, duration: true, posterUrl: true } },
-        room: {
-          select: {
-            id: true,
-            name: true,
-            theater: { select: { id: true, name: true, location: true } },
+    if (query.search?.trim()) {
+      const search = query.search.trim();
+      where.OR = [
+        { movie: { title: { contains: search } } },
+        { room: { name: { contains: search } } },
+        { room: { theater: { name: { contains: search } } } },
+        ...( /^\d+$/.test(search) ? [{ id: BigInt(search) }] : []),
+      ];
+    }
+
+    const paginated = query.page !== undefined || query.limit !== undefined;
+    const page = Math.max(1, Number(query.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(query.limit) || 10));
+
+    const [showtimes, total] = await Promise.all([
+      this.prisma.showtime.findMany({
+        where,
+        ...(paginated ? { skip: (page - 1) * limit, take: limit } : {}),
+        include: {
+          movie: { select: { id: true, title: true, duration: true, posterUrl: true } },
+          room: {
+            select: {
+              id: true,
+              name: true,
+              theater: { select: { id: true, name: true, location: true } },
+            },
           },
         },
-      },
-      orderBy: { startTime: 'asc' },
-    });
+        orderBy: { startTime: 'asc' },
+      }),
+      paginated ? this.prisma.showtime.count({ where }) : Promise.resolve(0),
+    ]);
 
-    return showtimes.map((s) => this.serialize(s));
+    const data = showtimes.map((s) => this.serialize(s));
+    return paginated ? { data, total, page, limit, totalPages: Math.ceil(total / limit) } : data;
   }
 
   async findOne(id: number) {

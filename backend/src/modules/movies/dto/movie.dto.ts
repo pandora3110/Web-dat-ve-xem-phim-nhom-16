@@ -6,6 +6,7 @@ export class CreateMovieDto {
   duration!: number;       // phút
   releaseDate!: string;    // ISO string
   posterUrl?: string;
+  trailerUrl?: string;
 }
 
 export class UpdateMovieDto {
@@ -14,10 +15,11 @@ export class UpdateMovieDto {
   duration?: number;
   releaseDate?: string;
   posterUrl?: string;
+  trailerUrl?: string;
 }
 
 export class MovieQueryDto {
   page?: number;          // mặc định 1
   limit?: number;         // mặc định 10
-  search?: string;        // tìm theo title
+  search?: string;        // tìm theo title, description hoặc id
 }
