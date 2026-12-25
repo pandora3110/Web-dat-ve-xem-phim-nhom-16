@@ -107,6 +107,7 @@ model Booking {
   totalPrice  Float
   status      BookingStatus @default(PENDING)
   createdAt   DateTime @default(now())
+  expiresAt   DateTime?
 
   userId      BigInt
   showtimeId  BigInt
@@ -140,6 +141,9 @@ model Payment {
   amount     Float
   status     PaymentStatus @default(PENDING)
   method     String
+  transactionRef String? @unique
+  transactionNo  String?
+  paidAt         DateTime?
 
   bookingId  BigInt @unique
   booking    Booking @relation(fields: [bookingId], references: [id])

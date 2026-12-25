@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import socket from "../../hooks/useSocket";
 import useAuthStore from "../../store/auth.store";
+import paymentApi from "../../services/modules/payment.api";
 
 /* ─── Seat status colors ───────────────────────────────────────────────────── */
 const getStyle = (seat, isSelected) => {
@@ -70,6 +71,7 @@ export default function SeatMap({ showtimeId }) {
   const [selectedSeats, setSelectedSeats] = useState([]);
   const [showtime, setShowtime] = useState(null);
   const [seatLoadError, setSeatLoadError] = useState(false);
+  const [isPaying, setIsPaying] = useState(false);
   const [notification, setNotification] = useState(null); // { type: "success"|"error"|"warn", msg }
 
   const notify = (type, msg) => {
@@ -131,12 +133,20 @@ export default function SeatMap({ showtimeId }) {
       setSelectedSeats(prev => prev.filter(id => !data.seatIds.includes(id)));
     };
 
-    const onBookingSuccess = data => {
-      notify("success", `Đặt vé thành công! Mã: #${String(data.bookingId).slice(-6).toUpperCase()} — Tổng: ${Number(data.totalPrice).toLocaleString()}đ`);
+    const onBookingSuccess = async data => {
       setSelectedSeats([]);
+      setIsPaying(true);
+      try {
+        const result = await paymentApi.createVnpayUrl(data.bookingId);
+        if (!result?.paymentUrl) throw new Error("Server không trả về liên kết thanh toán");
+        window.location.assign(result.paymentUrl);
+      } catch (error) {
+        setIsPaying(false);
+        notify("error", error.response?.data?.message || "Không tạo được liên kết VNPay. Đơn chờ thanh toán trong 15 phút; bạn có thể thử lại ở lịch sử vé.");
+      }
     };
 
-    const onBookingError = data => notify("error", data.message);
+    const onBookingError = data => { setIsPaying(false); notify("error", data.message); };
     const onSeatError = data => {
       notify("warn", data.message);
       setSelectedSeats(prev => prev.filter(id => id !== data.seatId));
@@ -174,6 +184,7 @@ export default function SeatMap({ showtimeId }) {
 
   const datVe = () => {
     if (!selectedSeats.length) { notify("warn", "Vui lòng chọn ít nhất 1 ghế!"); return; }
+    setIsPaying(true);
     socket.emit("confirm_booking", { showtimeId: Number(showtimeId), seatIds: selectedSeats });
   };
 
@@ -380,20 +391,20 @@ export default function SeatMap({ showtimeId }) {
             )}
             <button
               onClick={datVe}
-              disabled={!selectedSeats.length}
+              disabled={!selectedSeats.length || isPaying}
               style={{
                 padding: "13px 28px",
-                background: selectedSeats.length ? "#a87917" : "#222",
-                color: selectedSeats.length ? "#fff" : "#555",
-                border: `1px solid ${selectedSeats.length ? "#a87917" : "#333"}`,
-                borderRadius: 10, cursor: selectedSeats.length ? "pointer" : "not-allowed",
+                background: selectedSeats.length && !isPaying ? "#a87917" : "#222",
+                color: selectedSeats.length && !isPaying ? "#fff" : "#555",
+                border: `1px solid ${selectedSeats.length && !isPaying ? "#a87917" : "#333"}`,
+                borderRadius: 10, cursor: selectedSeats.length && !isPaying ? "pointer" : "not-allowed",
                 fontWeight: 700, fontSize: 15, transition: "all 0.2s",
                 whiteSpace: "nowrap",
               }}
-              onMouseEnter={e => { if (selectedSeats.length) e.currentTarget.style.background = "#c40812"; }}
-              onMouseLeave={e => { if (selectedSeats.length) e.currentTarget.style.background = "#a87917"; }}
+              onMouseEnter={e => { if (selectedSeats.length && !isPaying) e.currentTarget.style.background = "#c40812"; }}
+              onMouseLeave={e => { if (selectedSeats.length && !isPaying) e.currentTarget.style.background = "#a87917"; }}
             >
-              🎟 Đặt {selectedSeats.length > 0 ? `${selectedSeats.length} ghế` : "vé"}
+              {isPaying ? "Đang chuyển sang VNPay..." : `🎟 Thanh toán ${selectedSeats.length > 0 ? `${selectedSeats.length} ghế` : "vé"}`}
             </button>
           </div>
         </div>

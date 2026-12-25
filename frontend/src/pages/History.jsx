@@ -3,14 +3,26 @@ import { Link } from "react-router-dom";
 import CinemaHeader from "../components/CinemaHeader";
 import useAuthStore from "../store/auth.store";
 import axiosClient from "../services/axiosClient";
+import paymentApi from "../services/modules/payment.api";
 
-const statusLabels = { CONFIRMED: "Đã xác nhận", PENDING: "Chờ xác nhận", CANCELLED: "Đã hủy" };
+const statusLabels = { CONFIRMED: "Đã thanh toán", PENDING: "Chờ thanh toán", CANCELLED: "Đã hủy" };
 
 export default function History() {
   const { user } = useAuthStore();
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [payingId, setPayingId] = useState(null);
+  const payAgain = async bookingId => {
+    setPayingId(bookingId);
+    try {
+      const data = await paymentApi.createVnpayUrl(bookingId);
+      window.location.assign(data.paymentUrl);
+    } catch (err) {
+      setError(err.response?.data?.message || "Không tạo được liên kết thanh toán.");
+      setPayingId(null);
+    }
+  };
   useEffect(() => {
     let active = true;
     if (!user?.id) { setLoading(false); setError("Vui lòng đăng nhập lại."); return; }
@@ -37,6 +49,8 @@ export default function History() {
           <p>{b.showtime?.room?.theater?.name} · {b.showtime?.room?.name}</p>
           <p>Ghế {b.seats?.map(s => s.seatNumber).join(", ")}</p>
           <p>Tổng tiền {Number(b.totalPrice).toLocaleString("vi-VN")}đ</p>
+          {b.payment && <p>Thanh toán: {b.payment.method} · {b.payment.status === "SUCCESS" ? "Thành công" : b.payment.status === "FAILED" ? "Thất bại" : "Đang chờ"}</p>}
+          {b.status === "PENDING" && <button className="cinema-button cinema-button-gold" disabled={payingId === b.id} onClick={() => payAgain(b.id)}>{payingId === b.id ? "Đang chuyển..." : "Thanh toán VNPay"}</button>}
         </article>)}</div>}
     </main>
   </div>;

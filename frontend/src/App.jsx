@@ -14,6 +14,7 @@ import MovieDetail from "./pages/MovieDetail";
 import Login from "./pages/Login";
 import AuthCallback from "./pages/AuthCallback";
 import History from "./pages/History";
+import PaymentReturn from "./pages/PaymentReturn";
 
 import SeatMap from "./components/booking/SeatMap";
 
@@ -91,6 +92,8 @@ function App() {
           path="/auth/callback"
           element={<AuthCallback />}
         />
+
+        <Route path="/payment-return" element={<PaymentReturn />} />
 
         {/* PRIVATE */}
         <Route

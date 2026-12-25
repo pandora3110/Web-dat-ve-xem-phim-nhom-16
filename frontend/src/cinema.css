@@ -93,6 +93,11 @@ a { color: inherit; }
 .movie-trailer-section { padding-top: 38px; }
 .movie-trailer-frame { width: min(100%, 900px); aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid var(--cinema-line); border-radius: 14px; background: #080811; box-shadow: 0 16px 46px #08071566; }
 .movie-trailer-frame iframe { display: block; width: 100%; height: 100%; border: 0; }
+.payment-result { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 28px; background: var(--cinema-bg); text-align: center; }
+.payment-result h1 { margin: 0; }
+.payment-result p { color: var(--cinema-muted); }
+.payment-success { color: #42c987; }
+.payment-failed { color: #ff8585; }
 .date-picker, .showtime-list { display: flex; flex-wrap: wrap; gap: 10px; }
 .date-picker { margin-bottom: 22px; }
 .date-picker button, .showtime-link { background: var(--cinema-card); color: #f8fafc; border: 1px solid var(--cinema-line); border-radius: 9px; padding: 12px 16px; min-height: 44px; }

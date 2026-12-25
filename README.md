@@ -168,6 +168,12 @@ npm run start:dev
 npm run dev
 ```
 
+### Thanh toán VNPay (sandbox)
+
+Tham khảo `backend/vnpay.env.example` và thêm các biến VNPay vào `backend/.env` hiện có, điền mã merchant và hash secret của tài khoản sandbox. Đặt `VNP_RETURN_URL` về frontend `/payment-return` và đăng ký URL IPN công khai `https://<api-domain>/payment/vnpay/ipn` trong cấu hình merchant VNPay. Khi chạy local, Return URL có thể là `http://localhost:5173/payment-return`; VNPay vẫn cần gọi được IPN từ Internet để tự động xác nhận giao dịch.
+
+Trước khi chạy bản thanh toán này trên database hiện tại, chạy `backend/prisma/payment-migration.sql` một lần trong HeidiSQL, sau đó dừng backend và chạy `npx prisma generate` trong thư mục `backend`.
+
 ---
 
 ## 🔑 Tài khoản Demo
